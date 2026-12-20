@@ -908,8 +908,7 @@ async function downloadPortraitPng() {
     o.fillStyle = "#0b0c10";
     o.strokeStyle = "rgba(255,255,255,0.1)";
     o.lineWidth = 2;
-    o.beginPath();
-    o.roundRect(ex, ey, ew, eh, radius);
+    drawRoundedRect(o, ex, ey, ew, eh, radius);
     o.fill();
     o.stroke();
 
@@ -1030,7 +1029,18 @@ function pickBestVideoMime() {
   return { mime: "", ext: "webm" };
 }
 
-function showVideoReadyModal(blob, filename, mime) {
+function drawRoundedRect(c, x, y, w, h, r) {
+  const rad = Math.min(r, w / 2, h / 2);
+  c.beginPath();
+  c.moveTo(x + rad, y);
+  c.arcTo(x + w, y, x + w, y + h, rad);
+  c.arcTo(x + w, y + h, x, y + h, rad);
+  c.arcTo(x, y + h, x, y, rad);
+  c.arcTo(x, y, x + w, y, rad);
+  c.closePath();
+}
+
+function showVideoReadyModal(blob, filename, baseMime) {
   const existing = document.getElementById("videoReadyBar");
   if (existing) existing.remove();
 
@@ -1044,6 +1054,15 @@ function showVideoReadyModal(blob, filename, mime) {
   title.className = "video-ready-title";
   title.textContent = `Video Ready · ${filename} (${sizeMb} MB)`;
 
+  const preview = document.createElement("video");
+  preview.className = "video-ready-preview";
+  preview.src = url;
+  preview.controls = true;
+  preview.playsInline = true;
+  preview.autoplay = true;
+  preview.muted = true;
+  preview.loop = true;
+
   const actions = document.createElement("div");
   actions.className = "video-ready-actions";
 
@@ -1052,34 +1071,37 @@ function showVideoReadyModal(blob, filename, mime) {
   dl.href = url;
   dl.download = filename;
   dl.textContent = "Download";
-
   actions.appendChild(dl);
 
-  const file = new File([blob], filename, { type: mime });
-  if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    const shareBtn = document.createElement("button");
-    shareBtn.className = "video-ready-btn secondary";
-    shareBtn.type = "button";
-    shareBtn.textContent = "Share / Save";
-    shareBtn.addEventListener("click", async () => {
-      try {
-        await navigator.share({ files: [file], title: "LOVE_LETTER.js" });
-      } catch (_) {}
-    });
-    actions.appendChild(shareBtn);
-  }
+  try {
+    const file = new File([blob], filename, { type: baseMime });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      const shareBtn = document.createElement("button");
+      shareBtn.className = "video-ready-btn secondary";
+      shareBtn.type = "button";
+      shareBtn.textContent = "Share / Save";
+      shareBtn.addEventListener("click", async () => {
+        try {
+          await navigator.share({ files: [file], title: "LOVE_LETTER.js" });
+        } catch (_) {}
+      });
+      actions.appendChild(shareBtn);
+    }
+  } catch (_) {}
 
   const closeBtn = document.createElement("button");
   closeBtn.className = "video-ready-btn secondary";
   closeBtn.type = "button";
   closeBtn.textContent = "Close";
   closeBtn.addEventListener("click", () => {
+    preview.pause();
     bar.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   actions.appendChild(closeBtn);
 
   bar.appendChild(title);
+  bar.appendChild(preview);
   bar.appendChild(actions);
   stage.appendChild(bar);
 }
@@ -1148,8 +1170,7 @@ function drawReelCompositeFrame(rc, W, H, elapsed) {
     rc.fillStyle = "rgba(14,14,18,0.88)";
     rc.strokeStyle = "rgba(255,255,255,0.18)";
     rc.lineWidth = 1;
-    rc.beginPath();
-    rc.roundRect(tx, ty, tw, 28, 7);
+    drawRoundedRect(rc, tx, ty, tw, 28, 7);
     rc.fill();
     rc.stroke();
     rc.fillStyle = "#fff";
@@ -1205,8 +1226,7 @@ function drawReelCompositeFrame(rc, W, H, elapsed) {
   rc.fillStyle = "#0b0c10";
   rc.strokeStyle = "rgba(255,255,255,0.1)";
   rc.lineWidth = 1.5;
-  rc.beginPath();
-  rc.roundRect(ex, ey, ew, eh, 15);
+  drawRoundedRect(rc, ex, ey, ew, eh, 15);
   rc.fill();
   rc.stroke();
 
@@ -1294,50 +1314,70 @@ async function recordAndDownloadVideo() {
   const recCanvas = document.createElement("canvas");
   recCanvas.width = W;
   recCanvas.height = H;
+  // Attach offscreen to DOM so Chrome/Android/Safari never throttle captureStream()
+  recCanvas.style.cssText =
+    "position:fixed;left:-9999px;top:0;width:1px;height:1px;pointer-events:none;opacity:0;";
+  document.body.appendChild(recCanvas);
   const rc = recCanvas.getContext("2d");
 
-  const stream = recCanvas.captureStream(30);
+  let stream;
+  try {
+    stream = recCanvas.captureStream(30);
+  } catch (err) {
+    recCanvas.remove();
+    alert("Video capture is not supported in this browser: " + (err && err.message ? err.message : err));
+    return;
+  }
+
   const options = chosen.mime
-    ? { mimeType: chosen.mime, videoBitsPerSecond: 4500000 }
-    : { videoBitsPerSecond: 4500000 };
+    ? { mimeType: chosen.mime, videoBitsPerSecond: 4000000 }
+    : { videoBitsPerSecond: 4000000 };
 
   let recorder;
   try {
     recorder = new MediaRecorder(stream, options);
   } catch (_) {
-    recorder = new MediaRecorder(stream);
+    try {
+      recorder = new MediaRecorder(stream);
+    } catch (err) {
+      stream.getTracks().forEach((t) => t.stop());
+      recCanvas.remove();
+      alert("Could not start video recorder: " + (err && err.message ? err.message : err));
+      return;
+    }
   }
 
   const chunks = [];
+  const cleanup = () => {
+    isRecordingVideo = false;
+    activeRecorder = null;
+    videoBtn.textContent = "Video";
+    videoBtn.classList.remove("active");
+    stream.getTracks().forEach((t) => t.stop());
+    recCanvas.remove();
+  };
+
   recorder.ondataavailable = (e) => {
     if (e.data && e.data.size > 0) chunks.push(e.data);
   };
 
   recorder.onerror = () => {
-    isRecordingVideo = false;
-    activeRecorder = null;
-    videoBtn.textContent = "Video";
-    videoBtn.classList.remove("active");
-    stream.getTracks().forEach((t) => t.stop());
-    alert("Video recording failed on this browser. Try Chrome/Safari or use Clean mode + screen record.");
+    cleanup();
+    alert("Video recording failed on this browser. Try Chrome/Safari or Clean mode + screen record.");
   };
 
   recorder.onstop = () => {
-    isRecordingVideo = false;
-    activeRecorder = null;
-    videoBtn.textContent = "Video";
-    videoBtn.classList.remove("active");
-    stream.getTracks().forEach((t) => t.stop());
-
+    cleanup();
     if (!chunks.length) {
       alert("No video data was captured. Please try again or use Clean mode + screen record.");
       return;
     }
-    const finalType = chosen.mime || chunks[0].type || "video/webm";
-    const ext = finalType.includes("mp4") ? "mp4" : "webm";
+    const rawMime = chosen.mime || chunks[0].type || "video/webm";
+    const baseMime = rawMime.split(";")[0].trim() || "video/webm";
+    const ext = baseMime.includes("mp4") ? "mp4" : "webm";
     const filename = `LOVE_LETTER.${ext}`;
-    const blob = new Blob(chunks, { type: finalType });
-    showVideoReadyModal(blob, filename, finalType);
+    const blob = new Blob(chunks, { type: baseMime });
+    showVideoReadyModal(blob, filename, baseMime);
   };
 
   // Start fresh from 00:00 and draw initial frame before starting MediaRecorder
@@ -1345,19 +1385,36 @@ async function recordAndDownloadVideo() {
   activeRecorder = recorder;
   videoBtn.classList.add("active");
   restartLoop();
-  drawReelCompositeFrame(rc, W, H, 0);
+  const track = stream.getVideoTracks()[0];
+
+  try {
+    drawReelCompositeFrame(rc, W, H, 0);
+    if (track && typeof track.requestFrame === "function") track.requestFrame();
+  } catch (err) {
+    cleanup();
+    alert("Frame render error: " + (err && err.message ? err.message : err));
+    return;
+  }
+
   const recStart = performance.now();
-  recorder.start(100);
+  recorder.start(250);
 
   const pump = () => {
     if (!isRecordingVideo) return;
     const elapsed = (performance.now() - recStart) / 1000;
     const pct = Math.min(100, Math.round((elapsed / T_LOOP_END) * 100));
     videoBtn.textContent = `Rec ${pct}%`;
-    drawReelCompositeFrame(rc, W, H, Math.min(elapsed, T_LOOP_END));
+    try {
+      drawReelCompositeFrame(rc, W, H, Math.min(elapsed, T_LOOP_END));
+      if (track && typeof track.requestFrame === "function") track.requestFrame();
+    } catch (err) {
+      cleanup();
+      alert("Frame render error: " + (err && err.message ? err.message : err));
+      return;
+    }
 
     if (elapsed >= T_LOOP_END) {
-      recorder.stop();
+      if (recorder.state !== "inactive") recorder.stop();
       return;
     }
     requestAnimationFrame(pump);
