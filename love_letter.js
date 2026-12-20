@@ -70,6 +70,7 @@ const photoInput = document.getElementById("photoInput");
 const demoBtn = document.getElementById("demoBtn");
 const loadingOverlay = document.getElementById("loadingOverlay");
 
+const saveBtn = document.getElementById("saveBtn");
 const invertBtn = document.getElementById("invertBtn");
 const replayBtn = document.getElementById("replayBtn");
 const cleanBtn = document.getElementById("cleanBtn");
@@ -816,6 +817,190 @@ demoBtn.addEventListener("click", () => {
 });
 
 replayBtn.addEventListener("click", restartLoop);
+
+// Export crisp 1080x1920 9:16 LOVE_LETTER.png poster
+async function downloadPortraitPng() {
+  if (!portraitCanvas) return;
+
+  const prevLabel = saveBtn.textContent;
+  saveBtn.textContent = "Saving…";
+  saveBtn.disabled = true;
+
+  try {
+    const W = 1080;
+    const H = 1920;
+    const vpH = Math.round(H * 0.605); // 1162px portrait viewport
+    const out = document.createElement("canvas");
+    out.width = W;
+    out.height = H;
+    const o = out.getContext("2d");
+
+    // 1. Dark base
+    o.fillStyle = "#050507";
+    o.fillRect(0, 0, W, H);
+
+    // 2. Top Zone: Full crisp B&W ~7,000-word portrait
+    o.imageSmoothingEnabled = true;
+    o.imageSmoothingQuality = "high";
+    o.drawImage(portraitCanvas, 0, 0, PORTRAIT_W, PORTRAIT_H, 0, 0, W, vpH);
+
+    // Subtle viewfinder corner brackets
+    o.strokeStyle = "rgba(255,255,255,0.28)";
+    o.lineWidth = 2;
+    const m = 20, b = 24;
+    o.beginPath();
+    o.moveTo(m, m + b); o.lineTo(m, m); o.lineTo(m + b, m);
+    o.moveTo(W - m - b, m); o.lineTo(W - m, m); o.lineTo(W - m, m + b);
+    o.moveTo(m, vpH - m - b); o.lineTo(m, vpH - m); o.lineTo(m + b, vpH - m);
+    o.moveTo(W - m - b, vpH - m); o.lineTo(W - m, vpH - m); o.lineTo(W - m, vpH - m - b);
+    o.stroke();
+
+    // HUD meta
+    o.font = '500 20px "JetBrains Mono", monospace';
+    o.fillStyle = "rgba(255,255,255,0.75)";
+    o.textAlign = "left";
+    o.textBaseline = "top";
+    o.fillText("LOVE_LETTER.js", 38, 34);
+    o.fillStyle = "rgba(255,255,255,0.52)";
+    o.fillText(`words ${wordItems.length.toLocaleString()} · langs 52`, 38, 62);
+
+    o.textAlign = "right";
+    o.fillStyle = "rgba(255,255,255,0.75)";
+    o.fillText("52 LANGUAGES", W - 38, 34);
+    o.fillStyle = "rgba(255,130,190,0.85)";
+    o.fillText("● MADE WITH CODE", W - 38, 62);
+
+    // Floating serif poetic caption
+    o.textAlign = "center";
+    o.textBaseline = "middle";
+    o.font = 'italic 500 44px "Cormorant Garamond", Georgia, serif';
+    o.shadowColor = "rgba(0,0,0,0.95)";
+    o.shadowBlur = 20;
+    o.fillStyle = "rgba(255,255,255,0.97)";
+    o.fillText("...till the letter became you.", W / 2, 136);
+    o.shadowBlur = 0;
+
+    // 3. Middle Zone: POV Hook Text
+    const povMidY = vpH + 92;
+    o.font = '700 34px "Inter", sans-serif';
+    o.fillStyle = "#ffffff";
+    o.fillText('POV: I wrote "I love you" 7,000 times...', W / 2, povMidY - 22);
+
+    const line2A = "till the letter became ";
+    const line2B = "you";
+    const line2C = " 🤍";
+    const wA = o.measureText(line2A).width;
+    const wB = o.measureText(line2B).width;
+    const wC = o.measureText(line2C).width;
+    let startX = W / 2 - (wA + wB + wC) / 2;
+    o.textAlign = "left";
+    o.fillStyle = "#ffffff";
+    o.fillText(line2A, startX, povMidY + 26); startX += wA;
+    o.fillStyle = "#ff9bc7";
+    o.fillText(line2B, startX, povMidY + 26); startX += wB;
+    o.fillStyle = "#ffffff";
+    o.fillText(line2C, startX, povMidY + 26);
+
+    // 4. Bottom Zone: macOS VS Code Window
+    const ex = 28, ey = vpH + 178, ew = W - 56, eh = H - ey - 58;
+    const radius = 22;
+    o.fillStyle = "#0b0c10";
+    o.strokeStyle = "rgba(255,255,255,0.1)";
+    o.lineWidth = 2;
+    o.beginPath();
+    o.roundRect(ex, ey, ew, eh, radius);
+    o.fill();
+    o.stroke();
+
+    // Header bar + traffic lights
+    const hh = 54;
+    o.strokeStyle = "rgba(255,255,255,0.06)";
+    o.beginPath();
+    o.moveTo(ex, ey + hh);
+    o.lineTo(ex + ew, ey + hh);
+    o.stroke();
+
+    const dots = ["#ff5f56", "#ffbd2e", "#27c93f"];
+    dots.forEach((col, i) => {
+      o.fillStyle = col;
+      o.beginPath();
+      o.arc(ex + 32 + i * 26, ey + hh / 2, 7.5, 0, Math.PI * 2);
+      o.fill();
+    });
+
+    o.font = '500 20px "JetBrains Mono", monospace';
+    o.fillStyle = "rgba(255,255,255,0.36)";
+    o.textAlign = "right";
+    o.textBaseline = "middle";
+    o.fillText("love-letter.js", ex + ew - 26, ey + hh / 2);
+
+    // Code lines
+    o.font = '400 24px "JetBrains Mono", monospace';
+    o.textAlign = "left";
+    CODE_LINES.forEach((line, i) => {
+      const ly = ey + hh + 48 + i * 52;
+      if (i === 3) {
+        o.fillStyle = "rgba(255,110,180,0.08)";
+        o.fillRect(ex + 2, ly - 24, ew - 4, 48);
+        o.fillStyle = "rgba(255,110,180,0.65)";
+        o.fillRect(ex + 2, ly - 24, 4, 48);
+      }
+      o.fillStyle = "rgba(255,255,255,0.24)";
+      o.textAlign = "right";
+      o.fillText(String(i + 1), ex + 44, ly);
+
+      o.textAlign = "left";
+      o.fillStyle = line.trimStart().startsWith("//")
+        ? "#7c8598"
+        : line.includes("loveIn") || line.includes("zoomOut") || line.includes("blackAndWhite")
+        ? "#ffe28a"
+        : "rgba(238,240,248,0.92)";
+      o.fillText(line, ex + 66, ly);
+    });
+
+    // Footer bar inside code box
+    o.fillStyle = "rgba(255,255,255,0.36)";
+    o.font = '500 18px "JetBrains Mono", monospace';
+    o.textAlign = "left";
+    o.fillText("● live   LOVE_LETTER.js · 52 langs", ex + 26, ey + eh - 28);
+
+    // Bottom tagline
+    o.textAlign = "center";
+    o.fillStyle = "rgba(255,255,255,0.34)";
+    o.font = '500 18px "JetBrains Mono", monospace';
+    o.fillText("I LOVE YOU IN 52 LANGUAGES · MADE WITH CODE", W / 2, H - 26);
+
+    // Trigger download (prefer Web Share API on phones if available for easy Save to Photos)
+    await new Promise((resolve) => {
+      out.toBlob(async (blob) => {
+        if (!blob) return resolve();
+        const file = new File([blob], "LOVE_LETTER.png", { type: "image/png" });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          try {
+            await navigator.share({ files: [file], title: "LOVE_LETTER.js" });
+            return resolve();
+          } catch (_) {
+            // User cancelled share sheet or unsupported — fallback to anchor download
+          }
+        }
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "LOVE_LETTER.png";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+        resolve();
+      }, "image/png");
+    });
+  } finally {
+    saveBtn.textContent = prevLabel;
+    saveBtn.disabled = false;
+  }
+}
+
+saveBtn.addEventListener("click", downloadPortraitPng);
 
 invertBtn.addEventListener("click", async () => {
   if (!currentImage) return;
