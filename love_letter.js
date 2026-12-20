@@ -1010,19 +1010,78 @@ let isRecordingVideo = false;
 let activeRecorder = null;
 
 function pickBestVideoMime() {
-  const candidates = [
-    { mime: "video/mp4;codecs=avc1.42E01E", ext: "mp4" },
-    { mime: "video/mp4", ext: "mp4" },
-    { mime: "video/webm;codecs=vp9", ext: "webm" },
-    { mime: "video/webm;codecs=vp8", ext: "webm" },
-    { mime: "video/webm", ext: "webm" },
-  ];
+  const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+  const candidates = isSafari
+    ? [
+        { mime: "video/mp4", ext: "mp4" },
+        { mime: "video/webm", ext: "webm" },
+      ]
+    : [
+        { mime: "video/webm;codecs=vp9", ext: "webm" },
+        { mime: "video/webm;codecs=vp8", ext: "webm" },
+        { mime: "video/webm", ext: "webm" },
+        { mime: "video/mp4", ext: "mp4" },
+      ];
   for (const c of candidates) {
     if (window.MediaRecorder && MediaRecorder.isTypeSupported(c.mime)) {
       return c;
     }
   }
   return { mime: "", ext: "webm" };
+}
+
+function showVideoReadyModal(blob, filename, mime) {
+  const existing = document.getElementById("videoReadyBar");
+  if (existing) existing.remove();
+
+  const url = URL.createObjectURL(blob);
+  const sizeMb = (blob.size / (1024 * 1024)).toFixed(1);
+  const bar = document.createElement("div");
+  bar.id = "videoReadyBar";
+  bar.className = "video-ready-bar";
+
+  const title = document.createElement("div");
+  title.className = "video-ready-title";
+  title.textContent = `Video Ready · ${filename} (${sizeMb} MB)`;
+
+  const actions = document.createElement("div");
+  actions.className = "video-ready-actions";
+
+  const dl = document.createElement("a");
+  dl.className = "video-ready-btn";
+  dl.href = url;
+  dl.download = filename;
+  dl.textContent = "Download";
+
+  actions.appendChild(dl);
+
+  const file = new File([blob], filename, { type: mime });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    const shareBtn = document.createElement("button");
+    shareBtn.className = "video-ready-btn secondary";
+    shareBtn.type = "button";
+    shareBtn.textContent = "Share / Save";
+    shareBtn.addEventListener("click", async () => {
+      try {
+        await navigator.share({ files: [file], title: "LOVE_LETTER.js" });
+      } catch (_) {}
+    });
+    actions.appendChild(shareBtn);
+  }
+
+  const closeBtn = document.createElement("button");
+  closeBtn.className = "video-ready-btn secondary";
+  closeBtn.type = "button";
+  closeBtn.textContent = "Close";
+  closeBtn.addEventListener("click", () => {
+    bar.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+  actions.appendChild(closeBtn);
+
+  bar.appendChild(title);
+  bar.appendChild(actions);
+  stage.appendChild(bar);
 }
 
 function drawReelCompositeFrame(rc, W, H, elapsed) {
@@ -1254,46 +1313,41 @@ async function recordAndDownloadVideo() {
     if (e.data && e.data.size > 0) chunks.push(e.data);
   };
 
-  recorder.onstop = async () => {
+  recorder.onerror = () => {
+    isRecordingVideo = false;
+    activeRecorder = null;
+    videoBtn.textContent = "Video";
+    videoBtn.classList.remove("active");
+    stream.getTracks().forEach((t) => t.stop());
+    alert("Video recording failed on this browser. Try Chrome/Safari or use Clean mode + screen record.");
+  };
+
+  recorder.onstop = () => {
     isRecordingVideo = false;
     activeRecorder = null;
     videoBtn.textContent = "Video";
     videoBtn.classList.remove("active");
     stream.getTracks().forEach((t) => t.stop());
 
-    if (!chunks.length) return;
+    if (!chunks.length) {
+      alert("No video data was captured. Please try again or use Clean mode + screen record.");
+      return;
+    }
     const finalType = chosen.mime || chunks[0].type || "video/webm";
     const ext = finalType.includes("mp4") ? "mp4" : "webm";
     const filename = `LOVE_LETTER.${ext}`;
     const blob = new Blob(chunks, { type: finalType });
-    const file = new File([blob], filename, { type: finalType });
-
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      try {
-        await navigator.share({ files: [file], title: "LOVE_LETTER.js" });
-        return;
-      } catch (_) {
-        // Fallback to direct download
-      }
-    }
-
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    showVideoReadyModal(blob, filename, finalType);
   };
 
-  // Start fresh from 00:00 and record one full seamless 21.8s loop
+  // Start fresh from 00:00 and draw initial frame before starting MediaRecorder
   isRecordingVideo = true;
   activeRecorder = recorder;
   videoBtn.classList.add("active");
   restartLoop();
+  drawReelCompositeFrame(rc, W, H, 0);
   const recStart = performance.now();
-  recorder.start(200);
+  recorder.start(100);
 
   const pump = () => {
     if (!isRecordingVideo) return;
