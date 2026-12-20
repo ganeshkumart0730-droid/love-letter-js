@@ -864,6 +864,9 @@ viewportZone.addEventListener("mouseleave", () => {
 });
 viewportZone.addEventListener("touchmove", updatePointer, { passive: true });
 window.addEventListener("resize", resizeCanvas);
+if (window.visualViewport) {
+  window.visualViewport.addEventListener("resize", resizeCanvas);
+}
 
 // Init
 resizeCanvas();

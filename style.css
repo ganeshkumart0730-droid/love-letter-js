@@ -22,16 +22,19 @@ html,
 body {
   width: 100%;
   height: 100%;
+  height: 100dvh;
   background: #020203;
   color: var(--text-main);
   font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
+  overscroll-behavior: none;
 }
 
 .desktop-bg {
   width: 100%;
   height: 100%;
+  height: 100dvh;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -40,14 +43,14 @@ body {
     #020203;
 }
 
-/* Strict vertical 9:16 reel frame */
+/* Strict vertical 9:16 reel frame (desktop) & full-fit safe area (phones) */
 .reel-shell {
   position: relative;
   aspect-ratio: 9 / 16;
-  height: min(100vh, calc(100vw * 16 / 9));
+  height: min(100vh, 100dvh, calc(100vw * 16 / 9));
   width: auto;
   max-width: 100vw;
-  max-height: 100vh;
+  max-height: 100dvh;
   background: var(--bg);
   display: flex;
   flex-direction: column;
@@ -57,23 +60,28 @@ body {
     0 0 0 1px rgba(255, 255, 255, 0.07);
   border-radius: 16px;
   user-select: none;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-@media (max-aspect-ratio: 9 / 15) {
+@media (max-aspect-ratio: 9 / 14) {
   .reel-shell {
+    aspect-ratio: auto;
     width: 100vw;
     height: 100vh;
+    height: 100dvh;
     border-radius: 0;
     box-shadow: none;
   }
 }
 
 /* =========================================================================
-   TOP ZONE: Interactive Typographic Portrait Viewport (~60% height)
+   TOP ZONE: Interactive Typographic Portrait Viewport
    ========================================================================= */
 .viewport-zone {
   position: relative;
-  flex: 0 0 60.5%;
+  flex: 1 1 56%;
+  min-height: 0;
   width: 100%;
   background: #000000;
   overflow: hidden;
@@ -263,16 +271,22 @@ body {
   box-shadow: 0 0 8px rgba(255, 130, 190, 0.65);
 }
 
-/* Discreet hover controls inside viewport */
+/* Discreet hover/touch controls inside viewport */
 .mini-controls {
   position: absolute;
-  bottom: 26px;
-  right: 14px;
+  bottom: 30px;
+  right: 12px;
   z-index: 12;
   display: flex;
   gap: 5px;
   opacity: 0;
   transition: opacity 0.25s ease;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .mini-controls {
+    opacity: 0.58;
+  }
 }
 
 .viewport-zone:hover .mini-controls,
@@ -310,20 +324,20 @@ body {
    MIDDLE ZONE: Crisp POV Hook Text
    ========================================================================= */
 .pov-bar {
-  flex: 0 0 9.5%;
+  flex: 0 0 auto;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 4px 16px;
+  padding: 9px 14px 7px;
   background: var(--bg);
 }
 
 .pov-line {
-  font-size: clamp(0.84rem, 1.85vh, 1.08rem);
+  font-size: clamp(0.8rem, 3.6vw, 1.04rem);
   font-weight: 700;
-  line-height: 1.32;
+  line-height: 1.3;
   letter-spacing: -0.01em;
   color: #ffffff;
 }
@@ -333,19 +347,18 @@ body {
 }
 
 /* =========================================================================
-   BOTTOM ZONE: macOS VS Code Window (~30% height)
+   BOTTOM ZONE: macOS VS Code Window
    ========================================================================= */
 .editor-zone {
-  flex: 1;
+  flex: 0 0 auto;
   display: flex;
   flex-direction: column;
-  padding: 2px 12px 10px;
+  padding: 2px 10px 10px;
   background: var(--bg);
   min-height: 0;
 }
 
 .editor-window {
-  flex: 1;
   display: flex;
   flex-direction: column;
   background: var(--editor-bg);
@@ -360,19 +373,19 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 7px 12px;
+  padding: 6px 11px;
   background: rgba(255, 255, 255, 0.025);
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 .traffic-dots {
   display: flex;
-  gap: 6px;
+  gap: 5px;
 }
 
 .dot {
-  width: 8px;
-  height: 8px;
+  width: 7.5px;
+  height: 7.5px;
   border-radius: 50%;
 }
 .dot.red { background: #ff5f56; }
@@ -381,24 +394,24 @@ body {
 
 .editor-filename {
   font-family: "JetBrains Mono", monospace;
-  font-size: clamp(8.5px, 1.1vh, 10px);
+  font-size: clamp(8px, 2.2vw, 9.8px);
   color: rgba(255, 255, 255, 0.34);
 }
 
 .editor-body {
-  flex: 1;
-  padding: 10px 0 6px;
+  padding: 8px 0 6px;
   font-family: "JetBrains Mono", monospace;
-  font-size: clamp(9.5px, 1.28vh, 11.6px);
-  line-height: 1.56;
+  font-size: clamp(8.2px, 2.55vw, 11.2px);
+  line-height: 1.5;
+  min-height: 11.2em;
   overflow: hidden;
 }
 
 .code-row {
   display: flex;
   align-items: baseline;
-  padding: 0 12px 0 8px;
-  min-height: 1.52em;
+  padding: 0 8px 0 5px;
+  min-height: 1.48em;
   border-left: 2px solid transparent;
 }
 
@@ -408,15 +421,16 @@ body {
 }
 
 .line-num {
-  flex: 0 0 22px;
+  flex: 0 0 18px;
   color: rgba(255, 255, 255, 0.24);
   text-align: right;
-  padding-right: 10px;
-  font-size: 0.92em;
+  padding-right: 7px;
+  font-size: 0.9em;
 }
 
 .line-text {
-  white-space: pre;
+  white-space: pre-wrap;
+  word-break: break-word;
   color: rgba(235, 238, 248, 0.92);
 }
 
