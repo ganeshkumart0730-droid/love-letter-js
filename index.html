@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>LOVE_LETTER.js</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans:wght@500;700&family=Noto+Sans+Arabic:wght@500;700&family=Noto+Sans+Bengali:wght@500;700&family=Noto+Sans+Devanagari:wght@500;700&family=Noto+Sans+Gujarati:wght@500;700&family=Noto+Sans+Gurmukhi:wght@500;700&family=Noto+Sans+Hebrew:wght@500;700&family=Noto+Sans+JP:wght@500;700&family=Noto+Sans+Kannada:wght@500;700&family=Noto+Sans+KR:wght@500;700&family=Noto+Sans+Malayalam:wght@500;700&family=Noto+Sans+SC:wght@500;700&family=Noto+Sans+Sinhala:wght@500;700&family=Noto+Sans+TC:wght@500;700&family=Noto+Sans+Tamil:wght@500;700&family=Noto+Sans+Telugu:wght@500;700&family=Noto+Sans+Thai:wght@500;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="desktop-bg">
+    <main class="reel-shell" id="stage" aria-label="LOVE_LETTER.js vertical 9:16 experience">
+      <!-- TOP ZONE: Interactive Typographic Portrait Viewport -->
+      <section class="viewport-zone" id="viewportZone">
+        <canvas id="portraitCanvas"></canvas>
+
+        <!-- Subtle viewfinder corner brackets -->
+        <div class="hud-corner tl" aria-hidden="true"></div>
+        <div class="hud-corner tr" aria-hidden="true"></div>
+        <div class="hud-corner bl" aria-hidden="true"></div>
+        <div class="hud-corner br" aria-hidden="true"></div>
+
+        <!-- Minimal HUD metadata (top-left & top-right) -->
+        <div class="hud-meta hud-left" aria-hidden="true">
+          <div class="hud-title">LOVE_LETTER.js</div>
+          <div class="hud-sub" id="hudWords">words 7,000 · langs 52</div>
+        </div>
+
+        <div class="hud-meta hud-right" aria-hidden="true">
+          <div class="hud-clock" id="hudClock">00:00</div>
+          <div class="hud-phase"><span class="live-dot"></span><span id="hudPhase">ZOOM · 1 sentence</span></div>
+          <div class="hud-zoom" id="hudZoom">zoom 40.0×</div>
+        </div>
+
+        <!-- Floating serif poetic caption inside the portrait viewport -->
+        <header class="top-caption-wrap" aria-live="polite">
+          <p class="top-caption" id="topCaption"></p>
+        </header>
+
+        <!-- Live language hover tooltip pill (follows cursor/demo cursor) -->
+        <div class="word-tooltip" id="wordTooltip" aria-hidden="true">
+          <span class="tooltip-lang" id="tooltipLang">ENGLISH</span>
+          <span class="tooltip-sep">·</span>
+          <span class="tooltip-phrase" id="tooltipPhrase">I love you</span>
+        </div>
+
+        <!-- Animated demo cursor arrow (auto-hides when user moves own mouse) -->
+        <div class="demo-cursor" id="demoCursor" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <path
+              d="M4.2 2.4L19.4 11.8L11.7 13.1L8.5 20.2L4.2 2.4Z"
+              fill="#FFFFFF"
+              stroke="#08080A"
+              stroke-width="1.4"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </div>
+
+        <!-- Bottom phase progress bar inside viewport -->
+        <div class="phase-bar-wrap" aria-hidden="true">
+          <div class="phase-labels">
+            <span>WORD</span>
+            <span>PORTRAIT</span>
+            <span>CURSOR</span>
+            <span>LOOP</span>
+            <span>WORD</span>
+          </div>
+          <div class="phase-track">
+            <div class="phase-fill" id="phaseFill"></div>
+          </div>
+        </div>
+
+        <!-- Discreet hover controls -->
+        <nav class="mini-controls" id="miniControls" aria-label="Controls">
+          <label class="ctrl-btn" for="photoInput" title="Upload photo">Photo</label>
+          <button class="ctrl-btn" id="invertBtn" type="button" title="Invert brightness">Invert</button>
+          <button class="ctrl-btn" id="replayBtn" type="button" title="Restart loop">Replay</button>
+          <button class="ctrl-btn" id="cleanBtn" type="button" title="Clean screen-record mode">Clean</button>
+        </nav>
+      </section>
+
+      <!-- MIDDLE ZONE: Crisp POV Hook Caption -->
+      <div class="pov-bar" aria-hidden="true">
+        <p class="pov-line">POV: I wrote &ldquo;I love you&rdquo; 7,000 times...</p>
+        <p class="pov-line">till the letter became <span class="pov-accent">you</span> &#x1F90D;</p>
+      </div>
+
+      <!-- BOTTOM ZONE: macOS VS Code Window -->
+      <section class="editor-zone" aria-label="Live code animation">
+        <div class="editor-window">
+          <div class="editor-header">
+            <div class="traffic-dots" aria-hidden="true">
+              <span class="dot red"></span>
+              <span class="dot yellow"></span>
+              <span class="dot green"></span>
+            </div>
+            <span class="editor-filename">love-letter.js</span>
+          </div>
+          <div class="editor-body" id="editorBody">
+            <!-- Dynamically typed lines with line numbers & active line highlight -->
+          </div>
+          <div class="editor-footer">
+            <div class="footer-left">
+              <span class="live-pill"><span class="live-green-dot"></span>live</span>
+              <span class="footer-status" id="footerStatus">canvas · zoom out · 0%</span>
+            </div>
+            <span class="footer-right">LOVE_LETTER.js</span>
+          </div>
+        </div>
+        <div class="reel-footer-tag">I LOVE YOU IN 52 LANGUAGES · MADE WITH CODE</div>
+      </section>
+
+      <!-- Upload Overlay -->
+      <div class="upload-overlay" id="uploadOverlay">
+        <div class="upload-card" id="dropZone">
+          <div class="brand-badge">LOVE_LETTER.js</div>
+          <h1 class="upload-title">Turn your photo into<br /><em>7,000 love letters</em></h1>
+          <p class="upload-desc">
+            Starts zoomed in <strong>40×</strong> on glowing words, pulls back into your portrait, then lets your cursor inspect all <strong>52 languages</strong> live.
+          </p>
+
+          <label class="upload-btn" for="photoInput">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="17 8 12 3 7 8" />
+              <line x1="12" y1="3" x2="12" y2="15" />
+            </svg>
+            <span>Upload Photo</span>
+          </label>
+          <input id="photoInput" type="file" accept="image/*" hidden />
+
+          <button class="demo-btn" id="demoBtn" type="button">
+            Preview with Sample Portrait
+          </button>
+
+          <p class="drop-hint">or drag &amp; drop an image anywhere</p>
+        </div>
+      </div>
+
+      <!-- Loading Overlay -->
+      <div class="loading-overlay hidden" id="loadingOverlay">
+        <div class="loader-ring"></div>
+        <p class="loading-text">Weaving 7,000 words in 52 languages...</p>
+      </div>
+    </main>
+  </div>
+
+  <script src="languages.js"></script>
+  <script src="love_letter.js"></script>
+</body>
+</html>
