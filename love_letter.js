@@ -71,6 +71,7 @@ const demoBtn = document.getElementById("demoBtn");
 const loadingOverlay = document.getElementById("loadingOverlay");
 
 const saveBtn = document.getElementById("saveBtn");
+const videoBtn = document.getElementById("videoBtn");
 const invertBtn = document.getElementById("invertBtn");
 const replayBtn = document.getElementById("replayBtn");
 const cleanBtn = document.getElementById("cleanBtn");
@@ -1001,6 +1002,316 @@ async function downloadPortraitPng() {
 }
 
 saveBtn.addEventListener("click", downloadPortraitPng);
+
+// =========================================================================
+// Record & Download Full 9:16 Video Loop (MP4 on Safari/modern Chrome, WebM fallback)
+// =========================================================================
+let isRecordingVideo = false;
+let activeRecorder = null;
+
+function pickBestVideoMime() {
+  const candidates = [
+    { mime: "video/mp4;codecs=avc1.42E01E", ext: "mp4" },
+    { mime: "video/mp4", ext: "mp4" },
+    { mime: "video/webm;codecs=vp9", ext: "webm" },
+    { mime: "video/webm;codecs=vp8", ext: "webm" },
+    { mime: "video/webm", ext: "webm" },
+  ];
+  for (const c of candidates) {
+    if (window.MediaRecorder && MediaRecorder.isTypeSupported(c.mime)) {
+      return c;
+    }
+  }
+  return { mime: "", ext: "webm" };
+}
+
+function drawReelCompositeFrame(rc, W, H, elapsed) {
+  const vpH = Math.round(H * 0.605);
+  rc.fillStyle = "#050507";
+  rc.fillRect(0, 0, W, H);
+
+  // 1. Copy live animated portrait viewport canvas crisp & centered
+  rc.imageSmoothingEnabled = true;
+  rc.imageSmoothingQuality = "high";
+  rc.drawImage(canvas, 0, 0, canvas.width, canvas.height, 0, 0, W, vpH);
+
+  // Viewfinder brackets
+  rc.strokeStyle = "rgba(255,255,255,0.28)";
+  rc.lineWidth = 1.5;
+  const m = 14, b = 16;
+  rc.beginPath();
+  rc.moveTo(m, m + b); rc.lineTo(m, m); rc.lineTo(m + b, m);
+  rc.moveTo(W - m - b, m); rc.lineTo(W - m, m); rc.lineTo(W - m, m + b);
+  rc.moveTo(m, vpH - m - b); rc.lineTo(m, vpH - m); rc.lineTo(m + b, vpH - m);
+  rc.moveTo(W - m - b, vpH - m); rc.lineTo(W - m, vpH - m); rc.lineTo(W - m, vpH - m - b);
+  rc.stroke();
+
+  // Top HUD meta
+  rc.font = '500 13px "JetBrains Mono", monospace';
+  rc.textBaseline = "top";
+  rc.textAlign = "left";
+  rc.fillStyle = "rgba(255,255,255,0.78)";
+  rc.fillText("LOVE_LETTER.js", 24, 22);
+  rc.fillStyle = "rgba(255,255,255,0.55)";
+  rc.fillText(hudWords.textContent, 24, 40);
+
+  rc.textAlign = "right";
+  rc.fillStyle = "rgba(255,255,255,0.78)";
+  rc.fillText(hudClock.textContent, W - 24, 22);
+  rc.fillStyle = "rgba(255,130,190,0.88)";
+  rc.fillText(`● ${hudPhase.textContent}`, W - 24, 40);
+  rc.fillStyle = "rgba(255,255,255,0.55)";
+  rc.fillText(hudZoom.textContent, W - 24, 58);
+
+  // Top poetic serif caption
+  if (topCaption.classList.contains("visible") && topCaption.textContent) {
+    rc.save();
+    rc.textAlign = "center";
+    rc.textBaseline = "middle";
+    rc.font = 'italic 500 28px "Cormorant Garamond", Georgia, serif';
+    rc.shadowColor = "rgba(0,0,0,0.95)";
+    rc.shadowBlur = 14;
+    rc.fillStyle = "rgba(255,255,255,0.97)";
+    rc.fillText(topCaption.textContent, W / 2, 96);
+    rc.restore();
+  }
+
+  // Live hover tooltip pill (if visible in viewport)
+  if (wordTooltip.classList.contains("visible")) {
+    const label = `${tooltipLang.textContent} · ${tooltipPhrase.textContent}`;
+    const vpRect = viewportZone.getBoundingClientRect();
+    const ttRect = wordTooltip.getBoundingClientRect();
+    const tx = clamp((ttRect.left - vpRect.left) / Math.max(1, vpRect.width), 0.02, 0.62) * W;
+    const ty = clamp((ttRect.top - vpRect.top) / Math.max(1, vpRect.height), 0.1, 0.88) * vpH;
+    rc.save();
+    rc.font = '600 13px "Inter", sans-serif';
+    const tw = Math.min(W - tx - 16, rc.measureText(label).width + 20);
+    rc.fillStyle = "rgba(14,14,18,0.88)";
+    rc.strokeStyle = "rgba(255,255,255,0.18)";
+    rc.lineWidth = 1;
+    rc.beginPath();
+    rc.roundRect(tx, ty, tw, 28, 7);
+    rc.fill();
+    rc.stroke();
+    rc.fillStyle = "#fff";
+    rc.textAlign = "left";
+    rc.textBaseline = "middle";
+    rc.fillText(label, tx + 10, ty + 14);
+    rc.restore();
+  }
+
+  // Bottom progress bar inside viewport
+  const labels = ["WORD", "PORTRAIT", "CURSOR", "LOOP", "WORD"];
+  rc.font = '500 9px "JetBrains Mono", monospace';
+  rc.fillStyle = "rgba(255,255,255,0.45)";
+  rc.textBaseline = "bottom";
+  labels.forEach((lbl, idx) => {
+    const lx = 20 + (idx / (labels.length - 1)) * (W - 40);
+    rc.textAlign = idx === 0 ? "left" : idx === labels.length - 1 ? "right" : "center";
+    rc.fillText(lbl, lx, vpH - 18);
+  });
+  rc.fillStyle = "rgba(255,255,255,0.15)";
+  rc.fillRect(20, vpH - 13, W - 40, 2.5);
+  const pGrad = rc.createLinearGradient(20, 0, W - 20, 0);
+  pGrad.addColorStop(0, "#ff7eb8");
+  pGrad.addColorStop(1, "#ffe28a");
+  rc.fillStyle = pGrad;
+  rc.fillRect(20, vpH - 13, (W - 40) * clamp(elapsed / T_LOOP_END), 2.5);
+
+  // 2. Middle Zone: POV Hook Caption
+  const povY = vpH + 60;
+  rc.textAlign = "center";
+  rc.textBaseline = "middle";
+  rc.font = '700 23px "Inter", sans-serif';
+  rc.fillStyle = "#ffffff";
+  rc.fillText('POV: I wrote "I love you" 7,000 times...', W / 2, povY - 14);
+
+  const lA = "till the letter became ";
+  const lB = "you";
+  const lC = " 🤍";
+  const wA = rc.measureText(lA).width;
+  const wB = rc.measureText(lB).width;
+  const wC = rc.measureText(lC).width;
+  let sx = W / 2 - (wA + wB + wC) / 2;
+  rc.textAlign = "left";
+  rc.fillStyle = "#fff";
+  rc.fillText(lA, sx, povY + 17); sx += wA;
+  rc.fillStyle = "#ff9bc7";
+  rc.fillText(lB, sx, povY + 17); sx += wB;
+  rc.fillStyle = "#fff";
+  rc.fillText(lC, sx, povY + 17);
+
+  // 3. Bottom Zone: macOS VS Code Window
+  const ex = 18, ey = vpH + 114, ew = W - 36, eh = H - ey - 38;
+  rc.fillStyle = "#0b0c10";
+  rc.strokeStyle = "rgba(255,255,255,0.1)";
+  rc.lineWidth = 1.5;
+  rc.beginPath();
+  rc.roundRect(ex, ey, ew, eh, 15);
+  rc.fill();
+  rc.stroke();
+
+  const hh = 36;
+  rc.strokeStyle = "rgba(255,255,255,0.06)";
+  rc.beginPath();
+  rc.moveTo(ex, ey + hh);
+  rc.lineTo(ex + ew, ey + hh);
+  rc.stroke();
+
+  ["#ff5f56", "#ffbd2e", "#27c93f"].forEach((col, i) => {
+    rc.fillStyle = col;
+    rc.beginPath();
+    rc.arc(ex + 22 + i * 18, ey + hh / 2, 5, 0, Math.PI * 2);
+    rc.fill();
+  });
+
+  rc.font = '500 13px "JetBrains Mono", monospace';
+  rc.fillStyle = "rgba(255,255,255,0.36)";
+  rc.textAlign = "right";
+  rc.textBaseline = "middle";
+  rc.fillText("love-letter.js", ex + ew - 18, ey + hh / 2);
+
+  // Typed code lines synchronized with elapsed
+  const totalChars = CODE_LINES.reduce((s, l) => s + l.length, 0);
+  let remaining = Math.floor(clamp((elapsed - 0.2) / 16.5) * totalChars);
+  rc.font = '400 16px "JetBrains Mono", monospace';
+  CODE_LINES.forEach((full, i) => {
+    if (remaining <= 0 && i > 0) return;
+    const shown = full.slice(0, Math.min(full.length, Math.max(0, remaining)));
+    const isActive = remaining > 0 && remaining <= full.length;
+    remaining -= full.length;
+
+    const ly = ey + hh + 32 + i * 35;
+    if (isActive) {
+      rc.fillStyle = "rgba(255,110,180,0.08)";
+      rc.fillRect(ex + 2, ly - 16, ew - 4, 32);
+      rc.fillStyle = "rgba(255,110,180,0.65)";
+      rc.fillRect(ex + 2, ly - 16, 3, 32);
+    }
+    rc.fillStyle = "rgba(255,255,255,0.24)";
+    rc.textAlign = "right";
+    rc.fillText(String(i + 1), ex + 30, ly);
+
+    rc.textAlign = "left";
+    rc.fillStyle = full.trimStart().startsWith("//")
+      ? "#7c8598"
+      : full.includes("loveIn") || full.includes("zoomOut") || full.includes("blackAndWhite")
+      ? "#ffe28a"
+      : "rgba(238,240,248,0.92)";
+    rc.fillText(shown + (isActive ? "▌" : ""), ex + 44, ly);
+  });
+
+  rc.fillStyle = "rgba(255,255,255,0.36)";
+  rc.font = '500 12px "JetBrains Mono", monospace';
+  rc.textAlign = "left";
+  rc.fillText(`● live   ${footerStatus.textContent}`, ex + 18, ey + eh - 18);
+
+  rc.textAlign = "center";
+  rc.fillStyle = "rgba(255,255,255,0.34)";
+  rc.font = '500 12px "JetBrains Mono", monospace';
+  rc.fillText("I LOVE YOU IN 52 LANGUAGES · MADE WITH CODE", W / 2, H - 17);
+}
+
+async function recordAndDownloadVideo() {
+  if (!portraitCanvas) return;
+
+  // Allow clicking again while recording to cancel cleanly
+  if (isRecordingVideo && activeRecorder) {
+    activeRecorder.stop();
+    isRecordingVideo = false;
+    videoBtn.textContent = "Video";
+    videoBtn.classList.remove("active");
+    return;
+  }
+
+  if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) {
+    alert("Your browser does not support in-page video recording. Try Chrome, Edge, or Safari.");
+    return;
+  }
+
+  const chosen = pickBestVideoMime();
+  const W = 720;
+  const H = 1280;
+  const recCanvas = document.createElement("canvas");
+  recCanvas.width = W;
+  recCanvas.height = H;
+  const rc = recCanvas.getContext("2d");
+
+  const stream = recCanvas.captureStream(30);
+  const options = chosen.mime
+    ? { mimeType: chosen.mime, videoBitsPerSecond: 4500000 }
+    : { videoBitsPerSecond: 4500000 };
+
+  let recorder;
+  try {
+    recorder = new MediaRecorder(stream, options);
+  } catch (_) {
+    recorder = new MediaRecorder(stream);
+  }
+
+  const chunks = [];
+  recorder.ondataavailable = (e) => {
+    if (e.data && e.data.size > 0) chunks.push(e.data);
+  };
+
+  recorder.onstop = async () => {
+    isRecordingVideo = false;
+    activeRecorder = null;
+    videoBtn.textContent = "Video";
+    videoBtn.classList.remove("active");
+    stream.getTracks().forEach((t) => t.stop());
+
+    if (!chunks.length) return;
+    const finalType = chosen.mime || chunks[0].type || "video/webm";
+    const ext = finalType.includes("mp4") ? "mp4" : "webm";
+    const filename = `LOVE_LETTER.${ext}`;
+    const blob = new Blob(chunks, { type: finalType });
+    const file = new File([blob], filename, { type: finalType });
+
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: "LOVE_LETTER.js" });
+        return;
+      } catch (_) {
+        // Fallback to direct download
+      }
+    }
+
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  };
+
+  // Start fresh from 00:00 and record one full seamless 21.8s loop
+  isRecordingVideo = true;
+  activeRecorder = recorder;
+  videoBtn.classList.add("active");
+  restartLoop();
+  const recStart = performance.now();
+  recorder.start(200);
+
+  const pump = () => {
+    if (!isRecordingVideo) return;
+    const elapsed = (performance.now() - recStart) / 1000;
+    const pct = Math.min(100, Math.round((elapsed / T_LOOP_END) * 100));
+    videoBtn.textContent = `Rec ${pct}%`;
+    drawReelCompositeFrame(rc, W, H, Math.min(elapsed, T_LOOP_END));
+
+    if (elapsed >= T_LOOP_END) {
+      recorder.stop();
+      return;
+    }
+    requestAnimationFrame(pump);
+  };
+  requestAnimationFrame(pump);
+}
+
+videoBtn.addEventListener("click", recordAndDownloadVideo);
 
 invertBtn.addEventListener("click", async () => {
   if (!currentImage) return;
